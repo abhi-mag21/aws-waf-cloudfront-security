@@ -1,0 +1,77 @@
+# AWS credentials and sensitive files
+.aws/
+*.pem
+*.key
+aws-credentials.txt
+config.json
+
+# WAF test results and logs
+waf-test-results.log
+*.log
+logs/
+test-output/
+
+# Environment files
+.env
+.env.local
+.env.production
+.env.staging
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+*.tmp
+*.temp
+*.cache
+*.backup
+*.bak
+
+# Python files (if using Python scripts)
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+
+# Node.js files (if using Node.js tools)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# CloudFormation/Terraform state
+*.tfstate
+*.tfstate.*
+.terraform/
+terraform.tfvars
+
+# Sensitive configuration files
+secrets.yaml
+private-config.json
+api-keys.txt
+
+# Test artifacts
+coverage/
+.nyc_output/
+junit.xml
+
+# Documentation build artifacts
+_build/
+.doctrees/

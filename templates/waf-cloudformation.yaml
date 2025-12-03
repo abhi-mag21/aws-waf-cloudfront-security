@@ -1,0 +1,240 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'AWS WAF Web ACL for CloudFront Distribution - abhimag-website-protection'
+
+Parameters:
+  WebACLName:
+    Type: String
+    Default: 'abhimag-website-protection'
+    Description: 'Name for the WAF Web ACL'
+  
+  CloudFrontDistributionId:
+    Type: String
+    Default: 'E1234567890ABC'
+    Description: 'CloudFront Distribution ID to protect'
+  
+  RateLimit:
+    Type: Number
+    Default: 2000
+    Description: 'Rate limit per IP (requests per 5 minutes)'
+    MinValue: 100
+    MaxValue: 20000
+
+Resources:
+  # WAF Web ACL
+  WebACL:
+    Type: AWS::WAFv2::WebACL
+    Properties:
+      Name: !Ref WebACLName
+      Description: 'WAF protection for abhimag static website'
+      Scope: CLOUDFRONT
+      DefaultAction:
+        Allow: {}
+      
+      Rules:
+        # Rule 0: Rate Limiting (Highest Priority)
+        - Name: 'RateLimitRule'
+          Priority: 0
+          Statement:
+            RateBasedStatement:
+              Limit: !Ref RateLimit
+              AggregateKeyType: IP
+              EvaluationWindowSec: 300
+          Action:
+            Block: {}
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: 'RateLimitRule'
+        
+        # Rule 1: AWS Managed Rules - Core Rule Set
+        - Name: 'AWSManagedRulesCommonRuleSet'
+          Priority: 1
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesCommonRuleSet
+          OverrideAction:
+            None: {}
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: 'CommonRuleSetMetric'
+        
+        # Rule 2: AWS Managed Rules - Known Bad Inputs
+        - Name: 'AWSManagedRulesKnownBadInputsRuleSet'
+          Priority: 2
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesKnownBadInputsRuleSet
+          OverrideAction:
+            None: {}
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: 'KnownBadInputsMetric'
+        
+        # Rule 3: AWS Managed Rules - SQL Database
+        - Name: 'AWSManagedRulesSQLiRuleSet'
+          Priority: 3
+          Statement:
+            ManagedRuleGroupStatement:
+              VendorName: AWS
+              Name: AWSManagedRulesSQLiRuleSet
+          OverrideAction:
+            None: {}
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: 'SQLiRuleSetMetric'
+        
+        # Rule 4: Block Non-GET Methods (Custom Rule)
+        - Name: 'BlockNonGETMethods'
+          Priority: 4
+          Statement:
+            NotStatement:
+              Statement:
+                ByteMatchStatement:
+                  SearchString: 'GET'
+                  FieldToMatch:
+                    Method: {}
+                  TextTransformations:
+                    - Priority: 0
+                      Type: NONE
+                  PositionalConstraint: EXACTLY
+          Action:
+            Block: {}
+          VisibilityConfig:
+            SampledRequestsEnabled: true
+            CloudWatchMetricsEnabled: true
+            MetricName: 'BlockNonGETMethods'
+
+      VisibilityConfig:
+        SampledRequestsEnabled: true
+        CloudWatchMetricsEnabled: true
+        MetricName: !Sub '${WebACLName}Metric'
+
+  # CloudWatch Log Group for WAF Logs
+  WAFLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/wafv2/${WebACLName}'
+      RetentionInDays: 30
+
+  # WAF Logging Configuration
+  WAFLoggingConfig:
+    Type: AWS::WAFv2::LoggingConfiguration
+    Properties:
+      ResourceArn: !GetAtt WebACL.Arn
+      LogDestinationConfigs:
+        - !Sub '${WAFLogGroup.Arn}:*'
+      LoggingFilter:
+        DefaultBehavior: KEEP
+        Filters:
+          - Behavior: KEEP
+            Conditions:
+              - ActionCondition:
+                  Action: BLOCK
+            Requirement: MEETS_ANY
+
+  # CloudWatch Alarms
+  HighBlockRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${WebACLName}-HighBlockRate'
+      AlarmDescription: 'High number of blocked requests detected'
+      MetricName: 'BlockedRequests'
+      Namespace: 'AWS/WAFV2'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 100
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: WebACL
+          Value: !Ref WebACLName
+        - Name: Region
+          Value: CloudFront
+        - Name: Rule
+          Value: ALL
+
+  RateLimitTriggeredAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub '${WebACLName}-RateLimitTriggered'
+      AlarmDescription: 'Rate limiting rule is being triggered frequently'
+      MetricName: 'BlockedRequests'
+      Namespace: 'AWS/WAFV2'
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 50
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: WebACL
+          Value: !Ref WebACLName
+        - Name: Region
+          Value: CloudFront
+        - Name: Rule
+          Value: RateLimitRule
+
+  # IAM Role for WAF Logging
+  WAFLoggingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${WebACLName}-LoggingRole'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: wafv2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WAFLoggingPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub '${WAFLogGroup.Arn}:*'
+
+Outputs:
+  WebACLId:
+    Description: 'WAF Web ACL ID'
+    Value: !Ref WebACL
+    Export:
+      Name: !Sub '${AWS::StackName}-WebACL-Id'
+
+  WebACLArn:
+    Description: 'WAF Web ACL ARN'
+    Value: !GetAtt WebACL.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-WebACL-Arn'
+
+  LogGroupName:
+    Description: 'CloudWatch Log Group for WAF logs'
+    Value: !Ref WAFLogGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-LogGroup'
+
+  AssociationCommand:
+    Description: 'AWS CLI command to associate with CloudFront'
+    Value: !Sub |
+      aws wafv2 associate-web-acl \
+        --web-acl-arn ${WebACL.Arn} \
+        --resource-arn arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistributionId} \
+        --scope CLOUDFRONT \
+        --region us-east-1
+
+  TestCommand:
+    Description: 'Command to test WAF protection'
+    Value: !Sub |
+      # Test normal request (should return 200)
+      curl -I https://de6i3ona95a6g.cloudfront.net/
+      
+      # Test SQL injection (should return 403)
+      curl "https://de6i3ona95a6g.cloudfront.net/?id=1' OR '1'='1"

@@ -1,0 +1,334 @@
+{
+  "customRules": [
+    {
+      "name": "BlockNonGETMethods",
+      "priority": 4,
+      "description": "Block all HTTP methods except GET for static website",
+      "statement": {
+        "NotStatement": {
+          "Statement": {
+            "ByteMatchStatement": {
+              "SearchString": "GET",
+              "FieldToMatch": {
+                "Method": {}
+              },
+              "TextTransformations": [
+                {
+                  "Priority": 0,
+                  "Type": "NONE"
+                }
+              ],
+              "PositionalConstraint": "EXACTLY"
+            }
+          }
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    },
+    {
+      "name": "BlockFileUploadAttempts",
+      "priority": 5,
+      "description": "Block multipart form data uploads",
+      "statement": {
+        "ByteMatchStatement": {
+          "SearchString": "multipart/form-data",
+          "FieldToMatch": {
+            "SingleHeader": {
+              "Name": "content-type"
+            }
+          },
+          "TextTransformations": [
+            {
+              "Priority": 0,
+              "Type": "LOWERCASE"
+            }
+          ],
+          "PositionalConstraint": "CONTAINS"
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    },
+    {
+      "name": "BlockSuspiciousUserAgents",
+      "priority": 6,
+      "description": "Block known malicious user agents",
+      "statement": {
+        "OrStatement": {
+          "Statements": [
+            {
+              "ByteMatchStatement": {
+                "SearchString": "nikto",
+                "FieldToMatch": {
+                  "SingleHeader": {
+                    "Name": "user-agent"
+                  }
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "LOWERCASE"
+                  }
+                ],
+                "PositionalConstraint": "CONTAINS"
+              }
+            },
+            {
+              "ByteMatchStatement": {
+                "SearchString": "sqlmap",
+                "FieldToMatch": {
+                  "SingleHeader": {
+                    "Name": "user-agent"
+                  }
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "LOWERCASE"
+                  }
+                ],
+                "PositionalConstraint": "CONTAINS"
+              }
+            },
+            {
+              "ByteMatchStatement": {
+                "SearchString": "nmap",
+                "FieldToMatch": {
+                  "SingleHeader": {
+                    "Name": "user-agent"
+                  }
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "LOWERCASE"
+                  }
+                ],
+                "PositionalConstraint": "CONTAINS"
+              }
+            }
+          ]
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    },
+    {
+      "name": "BlockHighRiskCountries",
+      "priority": 7,
+      "description": "Block requests from high-risk countries",
+      "statement": {
+        "GeoMatchStatement": {
+          "CountryCodes": ["CN", "RU", "KP", "IR"]
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    },
+    {
+      "name": "AllowOnlyWebTraffic",
+      "priority": 8,
+      "description": "Allow only standard web ports",
+      "statement": {
+        "NotStatement": {
+          "Statement": {
+            "OrStatement": {
+              "Statements": [
+                {
+                  "ByteMatchStatement": {
+                    "SearchString": ":80",
+                    "FieldToMatch": {
+                      "SingleHeader": {
+                        "Name": "host"
+                      }
+                    },
+                    "TextTransformations": [
+                      {
+                        "Priority": 0,
+                        "Type": "NONE"
+                      }
+                    ],
+                    "PositionalConstraint": "ENDS_WITH"
+                  }
+                },
+                {
+                  "ByteMatchStatement": {
+                    "SearchString": ":443",
+                    "FieldToMatch": {
+                      "SingleHeader": {
+                        "Name": "host"
+                      }
+                    },
+                    "TextTransformations": [
+                      {
+                        "Priority": 0,
+                        "Type": "NONE"
+                      }
+                    ],
+                    "PositionalConstraint": "ENDS_WITH"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    },
+    {
+      "name": "BlockLargeQueryStrings",
+      "priority": 9,
+      "description": "Block requests with excessively large query strings",
+      "statement": {
+        "SizeConstraintStatement": {
+          "FieldToMatch": {
+            "QueryString": {}
+          },
+          "ComparisonOperator": "GT",
+          "Size": 2048,
+          "TextTransformations": [
+            {
+              "Priority": 0,
+              "Type": "NONE"
+            }
+          ]
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    },
+    {
+      "name": "BlockCommonAttackPaths",
+      "priority": 10,
+      "description": "Block requests to common attack paths",
+      "statement": {
+        "OrStatement": {
+          "Statements": [
+            {
+              "ByteMatchStatement": {
+                "SearchString": "/admin",
+                "FieldToMatch": {
+                  "UriPath": {}
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "LOWERCASE"
+                  }
+                ],
+                "PositionalConstraint": "STARTS_WITH"
+              }
+            },
+            {
+              "ByteMatchStatement": {
+                "SearchString": "/wp-admin",
+                "FieldToMatch": {
+                  "UriPath": {}
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "LOWERCASE"
+                  }
+                ],
+                "PositionalConstraint": "STARTS_WITH"
+              }
+            },
+            {
+              "ByteMatchStatement": {
+                "SearchString": "/phpmyadmin",
+                "FieldToMatch": {
+                  "UriPath": {}
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "LOWERCASE"
+                  }
+                ],
+                "PositionalConstraint": "STARTS_WITH"
+              }
+            },
+            {
+              "ByteMatchStatement": {
+                "SearchString": "/.env",
+                "FieldToMatch": {
+                  "UriPath": {}
+                },
+                "TextTransformations": [
+                  {
+                    "Priority": 0,
+                    "Type": "NONE"
+                  }
+                ],
+                "PositionalConstraint": "CONTAINS"
+              }
+            }
+          ]
+        }
+      },
+      "action": {
+        "Block": {}
+      }
+    }
+  ],
+  "ipSets": [
+    {
+      "name": "TrustedIPs",
+      "description": "Trusted IP addresses that should always be allowed",
+      "addresses": [
+        "203.0.113.0/24",
+        "198.51.100.0/24"
+      ]
+    },
+    {
+      "name": "BlockedIPs",
+      "description": "Known malicious IP addresses",
+      "addresses": [
+        "192.0.2.100/32",
+        "203.0.113.200/32"
+      ]
+    }
+  ],
+  "regexPatternSets": [
+    {
+      "name": "SQLInjectionPatterns",
+      "description": "Custom SQL injection patterns",
+      "patterns": [
+        "(?i)(union|select|insert|delete|update|drop|create|alter|exec|execute)\\s",
+        "(?i)'\\s*(or|and)\\s*'",
+        "(?i)--\\s*$",
+        "(?i)/\\*.*\\*/"
+      ]
+    },
+    {
+      "name": "XSSPatterns",
+      "description": "Custom XSS patterns",
+      "patterns": [
+        "(?i)<script[^>]*>",
+        "(?i)javascript:",
+        "(?i)on(load|error|click|mouse)\\s*=",
+        "(?i)<iframe[^>]*>"
+      ]
+    }
+  ],
+  "ruleExceptions": [
+    {
+      "ruleName": "AWSManagedRulesCommonRuleSet",
+      "excludedRules": [
+        {
+          "name": "SizeRestrictions_QUERYSTRING",
+          "reason": "Legitimate application uses large query strings"
+        }
+      ]
+    }
+  ]
+}
